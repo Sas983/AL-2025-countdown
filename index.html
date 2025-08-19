@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nov 9, 2025 • 12:00 AM (GMT+5:30) Alarm</title>
+<meta name="theme-color" content="#0b1021">
+<style>
+  html,body{height:100%;margin:0}
+  body{
+    background-color:#0b1021; color:#fff;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    display:grid;place-items:center;text-align:center;
+    background-position:center;background-size:cover;background-repeat:no-repeat;background-attachment:fixed;
+    /* Dark overlay for readability; image is set via JS below */
+    background-image: linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45));
+  }
+  #v{font-size:clamp(26px,8vw,72px);line-height:1.2;text-shadow:0 2px 8px rgba(0,0,0,.45)}
+  .l{opacity:.9;font-size:clamp(12px,2.5vw,18px);margin-bottom:.3rem;text-shadow:0 2px 8px rgba(0,0,0,.4)}
+  .tag{opacity:.95;font-weight:600;font-size:clamp(14px,3vw,22px);margin-bottom:1rem;text-shadow:0 2px 8px rgba(0,0,0,.45)}
+  .btns{margin-top:1rem}
+  button{margin:.4rem .3rem;padding:.6rem 1rem;border:1px solid #666;background:#151a33;color:#fff;border-radius:8px;cursor:pointer}
+  button:disabled{opacity:.6;cursor:not-allowed}
+  .hint{opacity:.8;font-size:12px;margin-top:.5rem;max-width:80ch}
+</style>
+</head>
+<body>
+  <div>
+    <div class="l">Alarm for Nov 9, 2025 • 12:00 AM • GMT+5:30 (Sri Jayawardanapura Kotte)</div>
+    <div class="tag">Remaining Days For A/L 2025</div>
+    <div id="v">0d 00h 00m 00s</div>
+    <div class="btns">
+      <button id="choose" type="button">Choose wallpaper</button>
+      <button id="clear" type="button" style="display:none">Clear saved wallpaper</button>
+      <input id="pick" type="file" accept="image/*" style="display:none">
+      <button id="n" type="button">Enable notifications</button>
+      <button id="s" type="button">Enable sound</button>
+      <button id="stop" type="button" disabled>Stop alarm</button>
+    </div>
+    <div id="status" class="hint"></div>
+  </div>
+
+<script>
+  // Default wallpaper (can be changed by visitors; saved per browser)
+  const DEFAULT_WALLPAPER =
+    'https://images.unsplash.com/photo-1736344319749-93bc29f03d5d?q=80&w=1170&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D';
+
+  // Target time: Nov 9, 2025 12:00 AM in GMT+5:30 (Asia/Colombo)
+  const targetISO = '2025-11-09T00:00:00+05:30';
+  const t = new Date(targetISO).getTime();
+
+  let fired=false, audioCtx, audioReady=false, ringId=null, updateId=null;
+  const v = document.getElementById('v');
+  const nBtn = document.getElementById('n');
+  const sBtn = document.getElementById('s');
+  const stopBtn = document.getElementById('stop');
+  const chooseBtn = document.getElementById('choose');
+  const clearBtn = document.getElementById('clear');
+  const pick = document.getElementById('pick');
+  const statusEl = document.getElementById('status');
+
+  // Local storage key (saves chosen wallpaper)
+  const KEY='alarm_wallpaper_data_v2';
+  const MAX_SIZE = 1920, QUALITY = 0.86;
+
+  const z = n => n.toString().padStart(2,'0');
+
+  function setWallpaper(src){
+    document.body.style.backgroundImage =
+      `linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45)), url('${src}')`;
+  }
+
+  function loadSavedWallpaper(){
+    try{
+      const data = localStorage.getItem(KEY);
+      if (data){
+        setWallpaper(data);
+        clearBtn.style.display='inline-block';
+        statusEl.textContent='Loaded saved wallpaper.';
+        return true;
+      }
+    }catch(e){}
+    return false;
+  }
+
+  function updateCountdown(){
+    let sec = Math.floor((t - Date.now())/1000);
+    if (sec <= 0) { fire(); return; }
+    const d = Math.floor(sec/86400); sec %= 86400;
+    const h = Math.floor(sec/3600);  sec %= 3600;
+    const m = Math.floor(sec/60);    sec %= 60;
+    v.textContent = `${d}d ${z(h)}h ${z(m)}m ${z(sec)}s`;
+  }
+
+  function prepAudio(){ if (audioCtx) return; audioCtx = new (window.AudioContext||window.webkitAudioContext)(); audioReady = true; }
+  function beep(){
+    if (!audioCtx) return;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type='sine'; o.frequency.value=880; o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(.001, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.45, audioCtx.currentTime+.02);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime+1.4);
+    o.stop(audioCtx.currentTime+1.45);
+  }
+  function startRinging(){
+    let count=0; ringId=setInterval(()=>{ if(audioCtx&&audioCtx.state==='suspended') audioCtx.resume(); beep(); if(++count>=30) stopRinging(); },2000);
+  }
+  function stopRinging(){ if(ringId){clearInterval(ringId); ringId=null;} stopBtn.disabled=true; document.title='Alarm stopped'; }
+
+  function fire(){
+    if (fired) return; fired = true;
+    if (updateId) clearInterval(updateId);
+    v.textContent='Time!'; document.title='Time!';
+    if ('Notification' in window){
+      if (Notification.permission==='granted'){
+        new Notification('Nov 9 reminder',{ body:'It’s 12:00 AM in Sri Jayawardanapura Kotte', requireInteraction:true });
+      } else { Notification.requestPermission && Notification.requestPermission(); }
+    }
+    stopBtn.disabled = false;
+    if (audioReady) startRinging(); else { try{ prepAudio(); startRinging(); }catch(e){} }
+  }
+
+  // Choose + save wallpaper (downscale to fit storage)
+  function downscaleToDataURL(file, max, quality){
+    return new Promise((resolve,reject)=>{
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = ()=>{
+        let w=img.width, h=img.height;
+        if (w>h && w>max){ h=Math.round(h*(max/w)); w=max; }
+        else if (h>max){ w=Math.round(w*(max/h)); h=max; }
+        const canvas=document.createElement('canvas'); canvas.width=w; canvas.height=h;
+        canvas.getContext('2d').drawImage(img,0,0,w,h);
+        const dataURL=canvas.toDataURL('image/jpeg', quality);
+        URL.revokeObjectURL(url); resolve(dataURL);
+      };
+      img.onerror = ()=>{ URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
+      img.src = url;
+    });
+  }
+
+  chooseBtn.onclick = ()=> pick.click();
+  pick.onchange = async ()=>{
+    const file = pick.files && pick.files[0]; if(!file) return;
+    statusEl.textContent='Processing image...';
+    try{
+      const dataURL = await downscaleToDataURL(file, MAX_SIZE, QUALITY);
+      localStorage.setItem(KEY, dataURL);
+      setWallpaper(dataURL);
+      clearBtn.style.display='inline-block';
+      statusEl.textContent='Wallpaper saved. It will load automatically next time.';
+    }catch(e){
+      console.error(e);
+      statusEl.textContent='Could not save (maybe image too large). Showing it temporarily.';
+      const tempURL = URL.createObjectURL(file);
+      setWallpaper(tempURL);
+    }
+  };
+
+  clearBtn.onclick = ()=>{
+    try{ localStorage.removeItem(KEY); }catch(e){}
+    setWallpaper(DEFAULT_WALLPAPER);
+    statusEl.textContent='Saved wallpaper cleared. Back to your image.';
+  };
+
+  // Init
+  if (!loadSavedWallpaper()) {
+    setWallpaper(DEFAULT_WALLPAPER);
+    statusEl.textContent = 'Using your image as default wallpaper.';
+  }
+  updateId = setInterval(updateCountdown, 1000);
+  updateCountdown();
+
+  // Buttons
+  nBtn.onclick = ()=>{ if ('Notification' in window) Notification.requestPermission(); };
+  sBtn.onclick = ()=>{ prepAudio(); beep(); sBtn.textContent='Sound on'; };
+  stopBtn.onclick = stopRinging;
+</script>
+</body>
+</html>
